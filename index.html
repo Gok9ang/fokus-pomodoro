@@ -1039,7 +1039,7 @@ document.getElementById('btn-skip').addEventListener('click', skipTimer);
     totalSeconds = newVal;
     // settings도 업데이트 (분 단위 반올림)
     settings[currentMode] = Math.max(1, Math.round(newVal / 60));
-    document.getElementById(`set-${currentMode}`).textContent = settings[currentMode];
+    document.getElementById(`set-${currentMode}`).value = settings[currentMode];
     updateDisplay();
   }
 
