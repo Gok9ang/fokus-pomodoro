@@ -1,0 +1,14 @@
+{
+  "name": "FOKUS — Pomodoro Timer",
+  "short_name": "FOKUS",
+  "description": "집중 타이머 — 뽀모도로 기법",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#141210",
+  "theme_color": "#d63232",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

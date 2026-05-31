@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FOKUS — Pomodoro Timer</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#d63232">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FOKUS">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@300;400;600;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #f2efe9;
+    --bg2:       #e8e4dc;
+    --text:      #1a1816;
+    --muted:     #9a9690;
+    --border:    #d0ccc4;
+    --focus-r:   #d63232;
+    --focus-d:   #a02020;
+    --break-r:   #3a7a56;
+    --break-d:   #2a5c3e;
+    --accent:    var(--focus-r);
+    --accent-d:  var(--focus-d);
+    --ring-bg:   #dedad2;
+    --shadow:    rgba(26,24,22,0.12);
+  }
+  [data-dark] {
+    --bg:        #141210;
+    --bg2:       #1e1b18;
+    --text:      #e8e2d8;
+    --muted:     #6a6560;
+    --border:    #2e2a26;
+    --ring-bg:   #242018;
+    --shadow:    rgba(0,0,0,0.4);
+  }
+  .mode-break {
+    --accent:   var(--break-r);
+    --accent-d: var(--break-d);
+  }
+
+  html, body {
+    height: 100%;
+    width: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    transition: background 0.6s, color 0.3s;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* ── GRAIN TEXTURE ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.035'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0;
+  }
+
+  /* ── LAYOUT ── */
+  .app {
+    position: relative; z-index: 1;
+    height: 100vh;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr;
+    max-width: 520px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 0 20px;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 0 16px;
+    gap: 8px;
+  }
+
+  .brand {
+    font-family: 'Oswald', sans-serif;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: 6px;
+    color: var(--accent);
+    transition: color 0.6s;
+  }
+
+  .mode-tabs {
+    display: flex;
+    gap: 0;
+    background: var(--bg2);
+    border-radius: 4px;
+    padding: 3px;
+    border: 1px solid var(--border);
+  }
+  .tab {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    padding: 5px 14px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .tab.active {
+    background: var(--accent);
+    color: white;
+  }
+
+  /* ── MAIN ── */
+  main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+  }
+
+  /* ── RING ── */
+  .ring-container {
+    position: relative;
+    width: min(300px, 78vw);
+    height: min(300px, 78vw);
+    flex-shrink: 0;
+  }
+
+  .ring-svg {
+    width: 100%; height: 100%;
+    transform: rotate(-90deg);
+  }
+
+  .ring-track {
+    fill: none;
+    stroke: var(--ring-bg);
+    stroke-width: 14;
+    transition: stroke 0.6s;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 14;
+    stroke-linecap: round;
+    stroke-dasharray: 880;
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset 0.5s linear, stroke 0.6s;
+    filter: drop-shadow(0 0 8px var(--accent));
+  }
+
+  /* Tick marks */
+  .tick-ring {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+  }
+  .tick {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 2px;
+    transform-origin: 0 0;
+    background: var(--border);
+    border-radius: 1px;
+  }
+  .tick.major { background: var(--muted); }
+  .tick.active-tick { background: var(--accent); transition: background 0.6s; }
+
+  /* ── CENTER DISPLAY ── */
+  .timer-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .mode-label {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--muted);
+    transition: color 0.4s;
+  }
+
+  .time-display {
+    font-family: 'Oswald', sans-serif;
+    font-weight: 700;
+    font-size: clamp(52px, 18vw, 80px);
+    line-height: 1;
+    letter-spacing: -2px;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    transition: color 0.3s;
+    cursor: ns-resize;
+    touch-action: none;
+    padding: 8px 12px;
+    border-radius: 8px;
+  }
+  .time-display.dragging {
+    color: var(--accent);
+    background: rgba(128,128,128,0.08);
+  }
+  .drag-hint {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    opacity: 0.7;
+    margin-top: 2px;
+  }
+
+  .round-label {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+
+  /* ── CONTROLS ── */
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-top: 40px;
+  }
+
+  .btn-main {
+    width: 80px; height: 80px;
+    border-radius: 50%;
+    border: 3px solid var(--accent);
+    background: var(--accent);
+    color: white;
+    font-family: 'Oswald', sans-serif;
+    font-weight: 600;
+    font-size: 16px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: 0 6px 24px var(--shadow), 0 0 0 0 var(--accent);
+    position: relative;
+  }
+  .btn-main:hover {
+    transform: scale(1.05);
+    box-shadow: 0 8px 32px var(--shadow), 0 0 0 6px rgba(214,50,50,0.12);
+  }
+  .btn-main:active { transform: scale(0.97); }
+  .btn-main.running {
+    background: transparent;
+    color: var(--accent);
+  }
+
+  .btn-small {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--bg2);
+    color: var(--muted);
+    font-size: 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .btn-small:hover { border-color: var(--accent); color: var(--accent); background: var(--bg); }
+
+  /* ── SESSION DOTS ── */
+  .sessions {
+    display: flex;
+    gap: 10px;
+    margin-top: 32px;
+    align-items: center;
+  }
+  .session-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--border);
+    transition: background 0.3s, transform 0.3s;
+  }
+  .session-dot.done {
+    background: var(--accent);
+    transform: scale(1.15);
+  }
+  .session-dot.current {
+    background: var(--accent);
+    opacity: 0.4;
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 0.4; }
+    50% { transform: scale(1.3); opacity: 0.8; }
+  }
+
+  /* ── SETTINGS ROW ── */
+  .settings-row {
+    display: flex;
+    gap: 12px;
+    margin-top: 24px;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+  }
+  .setting-block {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+  }
+  .setting-label {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .setting-control {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 4px 6px;
+    width: 100%;
+    transition: border-color 0.2s;
+  }
+  .setting-control:focus-within {
+    border-color: var(--accent);
+  }
+  .setting-val {
+    font-family: 'Oswald', sans-serif;
+    font-size: 20px;
+    font-weight: 600;
+    width: 100%;
+    min-width: 0;
+    text-align: center;
+    color: var(--text);
+    background: transparent;
+    border: none;
+    outline: none;
+    -moz-appearance: textfield;
+    cursor: text;
+  }
+  .setting-val::-webkit-outer-spin-button,
+  .setting-val::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .setting-btn {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 1;
+    padding: 2px 2px;
+    transition: color 0.15s;
+    flex-shrink: 0;
+  }
+  .setting-btn:hover { color: var(--accent); }
+
+  /* ── PRESETS ── */
+  .presets-section {
+    width: 100%;
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+  }
+  .presets-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .presets-label {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .btn-save-preset {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 4px 12px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 20px;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .btn-save-preset:hover { border-color: var(--accent); color: var(--accent); }
+
+  .presets-chips {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .presets-chips::-webkit-scrollbar { display: none; }
+  .presets-empty {
+    font-size: 11px;
+    color: var(--muted);
+    opacity: 0.6;
+    font-style: italic;
+  }
+
+  .preset-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 5px 10px 5px 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .preset-chip:hover, .preset-chip:active {
+    border-color: var(--accent);
+    background: var(--bg);
+    color: var(--accent);
+  }
+  .preset-chip-name {
+    font-family: 'Oswald', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: var(--text);
+    transition: color 0.2s;
+  }
+  .preset-chip:hover .preset-chip-name { color: var(--accent); }
+  .preset-chip-times {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .preset-chip-del {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1;
+    padding: 0 2px;
+    border: none;
+    background: none;
+    cursor: pointer;
+    opacity: 0.5;
+    transition: opacity 0.15s, color 0.15s;
+  }
+  .preset-chip-del:hover { opacity: 1; color: var(--red, #c0392b); }
+
+  /* 프리셋 저장 이름 입력 */
+  .preset-name-row {
+    display: flex;
+    gap: 6px;
+    width: 100%;
+    align-items: center;
+  }
+  .preset-name-input {
+    flex: 1;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    padding: 5px 10px;
+    background: var(--bg2);
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    color: var(--text);
+    outline: none;
+  }
+  .preset-name-input::placeholder { color: var(--muted); }
+  .btn-confirm-preset {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    padding: 5px 14px;
+    background: var(--accent);
+    border: none;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+  .btn-cancel-preset {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    padding: 5px 10px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  /* ── FOOTER ── */
+  footer {
+    padding: 20px 0 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .shortcut-hint {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+  }
+  .total-time {
+    font-family: 'Oswald', sans-serif;
+    font-size: 13px;
+    letter-spacing: 1px;
+    color: var(--muted);
+  }
+  .total-time span { color: var(--accent); transition: color 0.6s; }
+
+  /* ── THEME BUTTON ── */
+  .btn-theme {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 15px;
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .btn-theme:hover { color: var(--accent); border-color: var(--accent); }
+
+  /* ── FLASH ANIMATION ── */
+  @keyframes flash {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+  .time-display.flash {
+    animation: flash 0.4s ease 3;
+  }
+
+  /* ── FADE IN ── */
+  .app { animation: fadeIn 0.5s ease; }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .ring-container { animation: scaleIn 0.5s cubic-bezier(0.34,1.56,0.64,1) 0.1s both; }
+  @keyframes scaleIn {
+    from { transform: scale(0.85); opacity: 0; }
+    to   { transform: scale(1);    opacity: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <header>
+    <div class="brand">FOKUS</div>
+    <button class="btn-theme" id="btn-theme" title="테마 전환 (D)">☽</button>
+    <div class="mode-tabs">
+      <button class="tab active" id="tab-focus" onclick="setMode('focus')">집중</button>
+      <button class="tab" id="tab-short" onclick="setMode('short')">짧은 휴식</button>
+      <button class="tab" id="tab-long" onclick="setMode('long')">긴 휴식</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="ring-container">
+      <svg class="ring-svg" viewBox="0 0 320 320">
+        <circle class="ring-track" cx="160" cy="160" r="140"/>
+        <circle class="ring-progress" id="ring" cx="160" cy="160" r="140"/>
+      </svg>
+
+      <!-- Tick marks via JS -->
+      <div class="tick-ring" id="tick-ring"></div>
+
+      <div class="timer-center">
+        <div class="mode-label" id="mode-label">집중 시간</div>
+        <div class="time-display" id="time-display">25:00</div>
+        <div class="drag-hint" id="drag-hint">↕ 드래그로 시간 조절</div>
+        <div class="round-label" id="round-label">세션 1 / 4</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn-small" id="btn-reset" title="리셋 (R)">↺</button>
+      <button class="btn-main" id="btn-play" onclick="toggleTimer()">시작</button>
+      <button class="btn-small" id="btn-skip" title="건너뛰기 (S)">⏭</button>
+    </div>
+
+    <div class="sessions" id="sessions"></div>
+
+    <div class="settings-row">
+      <div class="setting-block">
+        <div class="setting-label">집중</div>
+        <div class="setting-control">
+          <button class="setting-btn" onclick="adjustSetting('focus', -1)">−</button>
+          <input class="setting-val" id="set-focus" type="number" min="1" max="99" value="25"
+            onchange="applySettingInput('focus')" onblur="applySettingInput('focus')"
+            onkeydown="if(event.key==='Enter'){this.blur()}" inputmode="numeric">
+          <button class="setting-btn" onclick="adjustSetting('focus', 1)">+</button>
+        </div>
+      </div>
+      <div class="setting-block">
+        <div class="setting-label">짧은 휴식</div>
+        <div class="setting-control">
+          <button class="setting-btn" onclick="adjustSetting('short', -1)">−</button>
+          <input class="setting-val" id="set-short" type="number" min="1" max="99" value="5"
+            onchange="applySettingInput('short')" onblur="applySettingInput('short')"
+            onkeydown="if(event.key==='Enter'){this.blur()}" inputmode="numeric">
+          <button class="setting-btn" onclick="adjustSetting('short', 1)">+</button>
+        </div>
+      </div>
+      <div class="setting-block">
+        <div class="setting-label">긴 휴식</div>
+        <div class="setting-control">
+          <button class="setting-btn" onclick="adjustSetting('long', -1)">−</button>
+          <input class="setting-val" id="set-long" type="number" min="1" max="99" value="15"
+            onchange="applySettingInput('long')" onblur="applySettingInput('long')"
+            onkeydown="if(event.key==='Enter'){this.blur()}" inputmode="numeric">
+          <button class="setting-btn" onclick="adjustSetting('long', 1)">+</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="presets-section" id="presets-section">
+      <div class="presets-header">
+        <span class="presets-label">프리셋</span>
+        <button class="btn-save-preset" id="btn-save-preset" onclick="startSavePreset()">+ 현재 설정 저장</button>
+      </div>
+      <div id="preset-name-row" class="preset-name-row" style="display:none">
+        <input class="preset-name-input" id="preset-name-input" type="text" placeholder="프리셋 이름 (예: 공부, 업무…)" maxlength="12">
+        <button class="btn-confirm-preset" onclick="confirmSavePreset()">저장</button>
+        <button class="btn-cancel-preset" onclick="cancelSavePreset()">취소</button>
+      </div>
+      <div class="presets-chips" id="presets-chips"></div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="shortcut-hint">Space 시작/정지 · R 리셋 · S 건너뛰기</div>
+    <div class="total-time">오늘 <span id="total-display">0분</span> 집중</div>
+  </footer>
+</div>
+
+<script>
+// ── STATE ──
+const settings = { focus: 25, short: 5, long: 15 };
+const CIRCUMFERENCE = 2 * Math.PI * 140; // ≈ 879.6
+
+let currentMode  = 'focus';
+let totalSeconds = settings.focus * 60;
+let remaining    = totalSeconds;
+let running      = false;
+let interval     = null;
+let sessionCount = 0;
+let totalFocusMin = 0;
+const MAX_SESSIONS = 4;
+
+// Audio
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx = null;
+
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new AudioCtx();
+  return audioCtx;
+}
+
+function beep(freq = 880, duration = 0.15, type = 'sine', vol = 0.3) {
+  try {
+    const ctx = getAudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    gain.gain.setValueAtTime(vol, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    osc.start(); osc.stop(ctx.currentTime + duration);
+  } catch(e) {}
+}
+
+function playStart()    { beep(660, 0.1); setTimeout(() => beep(880, 0.12), 120); }
+function playPause()    { beep(440, 0.15, 'sine', 0.2); }
+function playComplete() {
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.2, 'sine', 0.35), i * 120));
+}
+
+// ── TICK MARKS ──
+function buildTicks() {
+  const container = document.getElementById('tick-ring');
+  container.innerHTML = '';
+  const COUNT = 60;
+  const R_OUTER = 148;
+  const cx = 160, cy = 160;
+
+  for (let i = 0; i < COUNT; i++) {
+    const angle = (i / COUNT) * 360 - 90;
+    const rad = angle * Math.PI / 180;
+    const major = i % 5 === 0;
+    const len = major ? 10 : 6;
+    const x1 = cx + R_OUTER * Math.cos(rad);
+    const y1 = cy + R_OUTER * Math.sin(rad);
+    const x2 = cx + (R_OUTER - len) * Math.cos(rad);
+    const y2 = cy + (R_OUTER - len) * Math.sin(rad);
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', x1); line.setAttribute('y1', y1);
+    line.setAttribute('x2', x2); line.setAttribute('y2', y2);
+    line.setAttribute('stroke', major ? '#b0aca4' : '#d0ccc4');
+    line.setAttribute('stroke-width', major ? '2' : '1.5');
+    line.setAttribute('stroke-linecap', 'round');
+    line.id = `tick-${i}`;
+    svg.appendChild(line);
+    container.appendChild(svg);
+  }
+}
+
+function updateTicks() {
+  const COUNT = 60;
+  const elapsed = totalSeconds - remaining;
+  const pct = elapsed / totalSeconds;
+  const activeTicks = Math.floor(pct * COUNT);
+  for (let i = 0; i < COUNT; i++) {
+    const line = document.getElementById(`tick-${i}`);
+    if (!line) continue;
+    const major = i % 5 === 0;
+    if (i < activeTicks) {
+      line.setAttribute('stroke', 'var(--accent)');
+      line.setAttribute('opacity', '0.9');
+    } else {
+      line.setAttribute('stroke', major ? '#b0aca4' : '#d0ccc4');
+      line.setAttribute('opacity', '1');
+    }
+  }
+}
+
+// ── UI UPDATES ──
+function formatTime(s) {
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+}
+
+function updateRing() {
+  const pct = remaining / totalSeconds;
+  const offset = CIRCUMFERENCE * (1 - pct);
+  document.getElementById('ring').style.strokeDashoffset = offset;
+}
+
+function updateDisplay() {
+  document.getElementById('time-display').textContent = formatTime(remaining);
+  updateRing();
+  updateTicks();
+
+  const sessionNum = Math.min(sessionCount + 1, MAX_SESSIONS);
+  document.getElementById('round-label').textContent = `세션 ${sessionNum} / ${MAX_SESSIONS}`;
+  updateDots();
+}
+
+function updateDots() {
+  const container = document.getElementById('sessions');
+  container.innerHTML = '';
+  for (let i = 0; i < MAX_SESSIONS; i++) {
+    const dot = document.createElement('div');
+    dot.className = 'session-dot';
+    if (i < sessionCount) dot.classList.add('done');
+    else if (i === sessionCount && running && currentMode === 'focus') dot.classList.add('current');
+    container.appendChild(dot);
+  }
+}
+
+function updateModeUI() {
+  const app = document.getElementById('app');
+  const labels = { focus: '집중 시간', short: '짧은 휴식', long: '긴 휴식' };
+  document.getElementById('mode-label').textContent = labels[currentMode];
+
+  ['focus','short','long'].forEach(m => {
+    document.getElementById(`tab-${m}`).classList.toggle('active', m === currentMode);
+  });
+
+  if (currentMode === 'focus') {
+    app.classList.remove('mode-break');
+  } else {
+    app.classList.add('mode-break');
+  }
+}
+
+function updateTotalDisplay() {
+  const h = Math.floor(totalFocusMin / 60);
+  const m = totalFocusMin % 60;
+  document.getElementById('total-display').textContent = h > 0 ? `${h}시간 ${m}분` : `${m}분`;
+}
+
+// ── TIMER LOGIC ──
+function tick() {
+  if (remaining <= 0) {
+    complete();
+    return;
+  }
+  remaining--;
+  updateDisplay();
+
+  // Blink last 5 seconds
+  if (remaining <= 5 && remaining > 0) {
+    beep(1200, 0.08, 'square', 0.15);
+  }
+}
+
+function complete() {
+  clearInterval(interval);
+  running = false;
+  remaining = 0;
+  updateDisplay();
+  playComplete();
+
+  const timeEl = document.getElementById('time-display');
+  timeEl.classList.remove('flash');
+  void timeEl.offsetWidth;
+  timeEl.classList.add('flash');
+
+  if (currentMode === 'focus') {
+    totalFocusMin += settings.focus;
+    updateTotalDisplay();
+    sessionCount = (sessionCount + 1) % (MAX_SESSIONS + 1);
+    const nextMode = sessionCount === 0 ? 'long' : 'short';
+    setTimeout(() => autoNext(nextMode), 1500);
+  } else {
+    setTimeout(() => autoNext('focus'), 1500);
+  }
+
+  document.getElementById('btn-play').textContent = '시작';
+  document.getElementById('btn-play').classList.remove('running');
+}
+
+function autoNext(mode) {
+  setMode(mode);
+}
+
+function toggleTimer() {
+  getAudioCtx(); // unlock audio on first interaction
+  if (running) {
+    clearInterval(interval);
+    running = false;
+    playPause();
+    document.getElementById('btn-play').textContent = '재개';
+    document.getElementById('btn-play').classList.remove('running');
+  } else {
+    running = true;
+    interval = setInterval(tick, 1000);
+    playStart();
+    document.getElementById('btn-play').textContent = '정지';
+    document.getElementById('btn-play').classList.add('running');
+  }
+  updateDots();
+}
+
+function resetTimer() {
+  clearInterval(interval);
+  running = false;
+  remaining = totalSeconds;
+  updateDisplay();
+  document.getElementById('btn-play').textContent = '시작';
+  document.getElementById('btn-play').classList.remove('running');
+  beep(330, 0.1, 'sine', 0.2);
+}
+
+function skipTimer() {
+  clearInterval(interval);
+  running = false;
+  remaining = 0;
+  complete();
+}
+
+function setMode(mode) {
+  clearInterval(interval);
+  running = false;
+  currentMode = mode;
+  totalSeconds = settings[mode] * 60;
+  remaining = totalSeconds;
+  updateModeUI();
+  updateDisplay();
+  document.getElementById('btn-play').textContent = '시작';
+  document.getElementById('btn-play').classList.remove('running');
+}
+
+function adjustSetting(key, delta) {
+  settings[key] = Math.max(1, Math.min(99, settings[key] + delta));
+  document.getElementById(`set-${key}`).value = settings[key];
+  if (currentMode === key) {
+    totalSeconds = settings[key] * 60;
+    remaining = totalSeconds;
+    updateDisplay();
+  }
+}
+
+function applySettingInput(key) {
+  const input = document.getElementById(`set-${key}`);
+  const val = Math.max(1, Math.min(99, parseInt(input.value) || 1));
+  input.value = val;
+  settings[key] = val;
+  if (currentMode === key) {
+    totalSeconds = val * 60;
+    remaining = totalSeconds;
+    updateDisplay();
+  }
+}
+
+// ── PRESETS ──
+let presets = JSON.parse(localStorage.getItem('fokus_presets') || '[]');
+
+function savePresets() {
+  localStorage.setItem('fokus_presets', JSON.stringify(presets));
+}
+
+function renderPresets() {
+  const chips = document.getElementById('presets-chips');
+  chips.innerHTML = '';
+  if (presets.length === 0) {
+    chips.innerHTML = '<span class="presets-empty">저장된 프리셋이 없습니다</span>';
+    return;
+  }
+  presets.forEach((p, i) => {
+    const chip = document.createElement('div');
+    chip.className = 'preset-chip';
+    chip.innerHTML = `
+      <span class="preset-chip-name">${p.name}</span>
+      <span class="preset-chip-times">${p.focus}·${p.short}·${p.long}분</span>
+      <button class="preset-chip-del" onclick="deletePreset(${i}, event)" title="삭제">×</button>`;
+    chip.addEventListener('click', () => applyPreset(i));
+    chips.appendChild(chip);
+  });
+}
+
+function startSavePreset() {
+  const row = document.getElementById('preset-name-row');
+  row.style.display = 'flex';
+  const input = document.getElementById('preset-name-input');
+  input.value = '';
+  input.focus();
+  document.getElementById('btn-save-preset').style.display = 'none';
+}
+
+function cancelSavePreset() {
+  document.getElementById('preset-name-row').style.display = 'none';
+  document.getElementById('btn-save-preset').style.display = '';
+}
+
+function confirmSavePreset() {
+  const input = document.getElementById('preset-name-input');
+  const name = input.value.trim() || `${settings.focus}·${settings.short}·${settings.long}분`;
+  presets.push({ name, focus: settings.focus, short: settings.short, long: settings.long });
+  savePresets();
+  renderPresets();
+  cancelSavePreset();
+  beep(880, 0.1, 'sine', 0.2);
+}
+
+function applyPreset(i) {
+  const p = presets[i];
+  settings.focus = p.focus;
+  settings.short = p.short;
+  settings.long  = p.long;
+  document.getElementById('set-focus').value = p.focus;
+  document.getElementById('set-short').value = p.short;
+  document.getElementById('set-long').value  = p.long;
+  totalSeconds = settings[currentMode] * 60;
+  remaining = totalSeconds;
+  updateDisplay();
+  beep(660, 0.1); setTimeout(() => beep(880, 0.1), 100);
+}
+
+function deletePreset(i, e) {
+  e.stopPropagation();
+  presets.splice(i, 1);
+  savePresets();
+  renderPresets();
+}
+
+// ── KEYBOARD ──
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space') { e.preventDefault(); toggleTimer(); }
+  if (e.key === 'r' || e.key === 'R') resetTimer();
+  if (e.key === 's' || e.key === 'S') skipTimer();
+  if (e.key === 'd' || e.key === 'D') applyTheme(!document.documentElement.hasAttribute('data-dark'));
+});
+
+document.getElementById('btn-reset').addEventListener('click', resetTimer);
+document.getElementById('btn-skip').addEventListener('click', skipTimer);
+
+// ── DRAG TO ADJUST TIME ──
+(function() {
+  const el = document.getElementById('time-display');
+  const hint = document.getElementById('drag-hint');
+  let dragStartY = null;
+  let dragStartRemaining = null;
+  let isDragging = false;
+
+  // 3px = 1초, 빠르게 드래그하면 가속
+  const PX_PER_SEC = 3;
+
+  function startDrag(y) {
+    if (running) return;
+    dragStartY = y;
+    dragStartRemaining = remaining;
+    isDragging = true;
+    el.classList.add('dragging');
+    hint.style.opacity = '0';
+  }
+
+  function moveDrag(y) {
+    if (!isDragging) return;
+    const delta = dragStartY - y; // 위로 드래그 = 양수 = 시간 증가
+    const secDelta = Math.round(delta / PX_PER_SEC);
+    const newVal = Math.max(1, Math.min(5999, dragStartRemaining + secDelta));
+    remaining = newVal;
+    totalSeconds = newVal;
+    // settings도 업데이트 (분 단위 반올림)
+    settings[currentMode] = Math.max(1, Math.round(newVal / 60));
+    document.getElementById(`set-${currentMode}`).value = settings[currentMode];
+    updateDisplay();
+  }
+
+  function endDrag() {
+    if (!isDragging) return;
+    isDragging = false;
+    el.classList.remove('dragging');
+    hint.style.opacity = '0.7';
+    beep(660, 0.08, 'sine', 0.15);
+  }
+
+  // 터치
+  el.addEventListener('touchstart', e => { e.preventDefault(); startDrag(e.touches[0].clientY); }, { passive: false });
+  el.addEventListener('touchmove',  e => { e.preventDefault(); moveDrag(e.touches[0].clientY); },  { passive: false });
+  el.addEventListener('touchend',   e => { endDrag(); });
+
+  // 마우스
+  el.addEventListener('mousedown', e => { startDrag(e.clientY); });
+  document.addEventListener('mousemove', e => { if (isDragging) moveDrag(e.clientY); });
+  document.addEventListener('mouseup',   e => { if (isDragging) endDrag(); });
+})();
+
+// ── SERVICE WORKER ──
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+// ── THEME ──
+function applyTheme(dark) {
+  if (dark) {
+    document.documentElement.setAttribute('data-dark', '');
+  } else {
+    document.documentElement.removeAttribute('data-dark');
+  }
+  document.getElementById('btn-theme').textContent = dark ? '☀' : '☽';
+  localStorage.setItem('fokus_dark', dark ? '1' : '0');
+  buildTicks(); // rebuild ticks with new colors
+  updateTicks();
+}
+
+document.getElementById('btn-theme').addEventListener('click', () => {
+  applyTheme(!document.documentElement.hasAttribute('data-dark'));
+});
+
+// ── INIT ──
+buildTicks();
+updateModeUI();
+updateDisplay();
+updateTotalDisplay();
+renderPresets();
+const savedDark = localStorage.getItem('fokus_dark');
+if (savedDark === '1') applyTheme(true);
+
+// 프리셋 이름 입력창에서 Enter 키
+document.getElementById('preset-name-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') confirmSavePreset();
+  if (e.key === 'Escape') cancelSavePreset();
+});
+</script>
+</body>
+</html>
